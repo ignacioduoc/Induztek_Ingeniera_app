@@ -5,6 +5,7 @@ import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 
 interface EquipoApi {
@@ -17,6 +18,12 @@ interface EquipoApi {
 
     @POST("api/equipos")
     suspend fun crear(@Body equipo: EquipoApiDto): Response<EquipoApiDto>
+
+    @PUT("api/equipos/{id}")
+    suspend fun actualizar(
+        @Path("id") id: Long,
+        @Body equipo: EquipoApiDto
+    ): Response<EquipoApiDto>
 
     @PATCH("api/equipos/{id}/ubicacion")
     suspend fun actualizarUbicacion(

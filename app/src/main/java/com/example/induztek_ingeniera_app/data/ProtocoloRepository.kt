@@ -75,7 +75,7 @@ class ProtocoloRepository(
             val configurada = !login.primerIngreso && (!existiaEnTelefono || local.preguntaSeguridad.isNotBlank())
             local.toDomainModel().copy(tienePreguntaSeguridad = configurada)
         } catch (e: HttpException) {
-            if (e.code() == 401) usuarioDao.iniciarSesion(correo, contrasena)?.toDomainModel()
+            if (e.code() == 401) null
             else throw Exception("Error del servidor (${e.code()})")
         } catch (e: IOException) {
             usuarioDao.iniciarSesion(correo, contrasena)?.toDomainModel()
@@ -353,11 +353,21 @@ class ProtocoloRepository(
 
     suspend fun sincronizarEquipos() {
         try {
-            val remotos = RetrofitClient.equipoApi.listarTodos().map { it.toEntity() }
-            if (remotos.isNotEmpty()) {
-                equipoDao.insertarEquipos(remotos)
-            }
-        } catch (_: Exception) {
+            guardarEquiposRemotos(RetrofitClient.equipoApi.listarTodos())
+        } catch (_: Exception) { }
+    }
+
+    private suspend fun guardarEquiposRemotos(remotos: List<EquipoApiDto>) {
+        remotos.forEach { dto ->
+            val remoto = dto.toEntity()
+            val local = equipoDao.buscarEquipoPorId(remoto.id_equipo).firstOrNull()
+            try {
+                if (local == null) {
+                    equipoDao.insertarEquipo(remoto)
+                } else if (local != remoto) {
+                    equipoDao.actualizarEquipo(remoto)
+                }
+            } catch (_: Exception) { }
         }
     }
 
@@ -370,10 +380,7 @@ class ProtocoloRepository(
     fun obtenerEquiposPorCliente(idCliente: Long): Flow<List<EquipoConDetalles>> {
         return equipoDao.obtenerEquiposPorCliente(idCliente).onStart {
             try {
-                val remotos = RetrofitClient.equipoApi.listarPorCliente(idCliente).map { it.toEntity() }
-                if (remotos.isNotEmpty()) {
-                    equipoDao.insertarEquipos(remotos)
-                }
+                guardarEquiposRemotos(RetrofitClient.equipoApi.listarPorCliente(idCliente))
             } catch (_: Exception) { }
         }
     }
@@ -387,29 +394,56 @@ class ProtocoloRepository(
     }
 
     suspend fun crearEquipo(equipo: EquipoEntity): Long {
-        val idLocal = equipoDao.insertarEquipo(equipo)
-        if (idLocal > 0) {
+        val dto = EquipoApiDto(
+            codigo = equipo.codigo,
+            tipo = equipo.tipo,
+            instalacion = equipo.instalacion,
+            direccion = equipo.direccion,
+            latitud = equipo.latitud,
+            longitud = equipo.longitud,
+            idCliente = equipo.id_cliente,
+            idEmpresa = equipo.id_empresa,
+            idTecnico = equipo.id_tecnico
+        )
+        return try {
+            val response = RetrofitClient.equipoApi.crear(dto)
+            val creado = response.body()
+            if (response.isSuccessful && creado?.idEquipo != null) {
+                equipoDao.insertarEquipo(equipo.copy(id_equipo = creado.idEquipo))
+            } else {
+                -1L
+            }
+        } catch (e: IOException) {
+            equipoDao.insertarEquipo(equipo)
+        } catch (e: Exception) {
+            -1L
+        }
+    }
+
+    suspend fun actualizarEquipo(equipo: EquipoEntity): Boolean {
+        val actual = equipoDao.buscarEquipoPorId(equipo.id_equipo).firstOrNull()
+        val final = equipo.copy(id_tecnico = actual?.id_tecnico)
+        val localOk = equipoDao.actualizarEquipo(final) > 0
+        if (localOk) {
             try {
-                RetrofitClient.equipoApi.crear(
+                RetrofitClient.equipoApi.actualizar(
+                    final.id_equipo,
                     EquipoApiDto(
-                        codigo = equipo.codigo,
-                        tipo = equipo.tipo,
-                        instalacion = equipo.instalacion,
-                        direccion = equipo.direccion,
-                        latitud = equipo.latitud,
-                        longitud = equipo.longitud,
-                        idCliente = equipo.id_cliente,
-                        idEmpresa = equipo.id_empresa,
-                        idTecnico = equipo.id_tecnico
+                        idEquipo = final.id_equipo,
+                        codigo = final.codigo,
+                        tipo = final.tipo,
+                        instalacion = final.instalacion,
+                        direccion = final.direccion,
+                        latitud = final.latitud,
+                        longitud = final.longitud,
+                        idCliente = final.id_cliente,
+                        idEmpresa = final.id_empresa,
+                        idTecnico = final.id_tecnico
                     )
                 )
             } catch (_: Exception) { }
         }
-        return idLocal
-    }
-
-    suspend fun actualizarEquipo(equipo: EquipoEntity): Boolean {
-        return equipoDao.actualizarEquipo(equipo) > 0
+        return localOk
     }
 
     suspend fun asignarTecnicoAEquipo(idEquipo: Long, idTecnico: Long?) {

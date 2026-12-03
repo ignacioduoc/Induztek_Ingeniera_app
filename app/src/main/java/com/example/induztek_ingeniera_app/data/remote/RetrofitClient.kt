@@ -6,7 +6,9 @@ import retrofit2.converter.gson.GsonConverterFactory
 
 object RetrofitClient {
 
-    private const val URL_GATEWAY = "http://10.0.2.2:8090/"
+    private const val URL_LOCAL = "http://10.0.2.2:8090/"
+    private const val URL_TUNEL = "https://3g386d09-8090.brs.devtunnels.ms/"
+    private const val URL_GATEWAY = URL_TUNEL
 
 
     private fun crear(urlBase: String): Retrofit =

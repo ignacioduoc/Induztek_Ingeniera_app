@@ -4,6 +4,8 @@ import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.PUT
+import retrofit2.http.Path
 import retrofit2.http.Query
 
 
@@ -29,9 +31,19 @@ interface AuthApi {
 
     @GET("api/auth/credenciales")
     suspend fun listarCorreos(): List<CorreoUsuarioResponse>
+
+    @PUT("api/auth/credenciales/{usuarioId}/reiniciar")
+    suspend fun reiniciarContrasena(
+        @Path("usuarioId") usuarioId: Long,
+        @Body datos: ReinicioRequest
+    ): Response<Unit>
 }
 
 data class CorreoUsuarioResponse(
     val usuarioId: Long,
     val correo: String
+)
+
+data class ReinicioRequest(
+    val contrasenaNueva: String
 )

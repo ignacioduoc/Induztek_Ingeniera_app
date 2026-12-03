@@ -19,6 +19,7 @@ import com.example.induztek_ingeniera_app.data.remote.EquipoApiDto
 import com.example.induztek_ingeniera_app.data.remote.LoginRequest
 import com.example.induztek_ingeniera_app.data.remote.ProtocoloApiDto
 import com.example.induztek_ingeniera_app.data.remote.RegistroRequest
+import com.example.induztek_ingeniera_app.data.remote.ReinicioRequest
 import com.example.induztek_ingeniera_app.data.remote.RetrofitClient
 import com.example.induztek_ingeniera_app.data.remote.UbicacionRequestDto
 import com.example.induztek_ingeniera_app.data.remote.UsuarioResponse
@@ -216,12 +217,23 @@ class ProtocoloRepository(
         return usuarioDao.insertarUsuario(usuario.copy(idUsuario = remoto.id))
     }
 
-    suspend fun actualizarUsuario(usuario: UsuarioEntity): Boolean {
+    suspend fun actualizarUsuario(usuario: UsuarioEntity, reinicioPorAdmin: Boolean = false): Boolean {
         val original = usuarioDao.buscarUsuarioPorId(usuario.idUsuario).firstOrNull()
+        if (reinicioPorAdmin) {
+            val reinicioOk = try {
+                RetrofitClient.authApi.reiniciarContrasena(
+                    usuario.idUsuario,
+                    ReinicioRequest(usuario.contrasena)
+                ).isSuccessful
+            } catch (_: Exception) {
+                false
+            }
+            if (!reinicioOk) return false
+        }
         val localOk = usuarioDao.actualizarUsuario(usuario) > 0
         if (localOk) {
             enviarDatosUsuario(usuario)
-            if (original != null && original.contrasena != usuario.contrasena) {
+            if (!reinicioPorAdmin && original != null && original.contrasena != usuario.contrasena) {
                 sincronizarContrasena(original.correo, original.contrasena, usuario.contrasena)
             }
         }

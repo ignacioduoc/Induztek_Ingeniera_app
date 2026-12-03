@@ -211,7 +211,7 @@ class AdminUsuariosViewModel(private val repository: ProtocoloRepository) : View
                 respuestaSeguridad = respuestaActual
             )
 
-            val exito = if (esEdicion) repository.actualizarUsuario(entidad) else repository.crearUsuario(entidad) > 0
+            val exito = if (esEdicion) repository.actualizarUsuario(entidad, reinicioPorAdmin = nuevaClave != null) else repository.crearUsuario(entidad) > 0
             if (exito && nuevaClave != null) {
                 claveGeneradaPendiente = nuevaClave
             }

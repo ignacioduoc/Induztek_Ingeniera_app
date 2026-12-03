@@ -25,6 +25,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -63,7 +64,9 @@ fun EmpresasConsultaScreen(
     titulo: String,
     indicacion: String,
     empresas: List<EmpresaEntity>,
-    onVolver: () -> Unit
+    onVolver: () -> Unit,
+    refrescando: Boolean = false,
+    onRefrescar: () -> Unit = {}
 ) {
     var consulta by rememberSaveable { mutableStateOf("") }
     var comunaElegida by rememberSaveable { mutableStateOf<String?>(null) }
@@ -134,16 +137,22 @@ fun EmpresasConsultaScreen(
                 )
             }
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = Dimens.espacioMedio, end = Dimens.espacioMedio,
-                    top = Dimens.espacioChico, bottom = Dimens.espacioMedio
-                ),
-                verticalArrangement = Arrangement.spacedBy(Dimens.espacioChico)
+            PullToRefreshBox(
+                isRefreshing = refrescando,
+                onRefresh = onRefrescar,
+                modifier = Modifier.fillMaxSize()
             ) {
-                items(empresasFiltradas, key = { it.idEmpresa }) { empresa ->
-                    TarjetaEmpresaConsulta(empresa)
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = Dimens.espacioMedio, end = Dimens.espacioMedio,
+                        top = Dimens.espacioChico, bottom = Dimens.espacioMedio
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.espacioChico)
+                ) {
+                    items(empresasFiltradas, key = { it.idEmpresa }) { empresa ->
+                        TarjetaEmpresaConsulta(empresa)
+                    }
                 }
             }
         }

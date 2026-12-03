@@ -27,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -61,7 +62,9 @@ fun AdminEmpresasScreen(
     empresas: List<EmpresaEntity>,
     onNuevaEmpresa: () -> Unit,
     onEditarEmpresa: (Long) -> Unit,
-    onVolver: () -> Unit
+    onVolver: () -> Unit,
+    refrescando: Boolean = false,
+    onRefrescar: () -> Unit = {}
 ) {
     // Lo que escribió el administrador en la búsqueda y la comuna elegida en el filtro
     var consulta by rememberSaveable { mutableStateOf("") }
@@ -139,17 +142,23 @@ fun AdminEmpresasScreen(
                 )
             }
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                // el espacio de abajo evita que el botón "+" tape la última tarjeta
-                contentPadding = PaddingValues(
-                    start = Dimens.espacioMedio, end = Dimens.espacioMedio,
-                    top = Dimens.espacioChico, bottom = 88.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(Dimens.espacioChico)
+            PullToRefreshBox(
+                isRefreshing = refrescando,
+                onRefresh = onRefrescar,
+                modifier = Modifier.fillMaxSize()
             ) {
-                items(empresasFiltradas, key = { it.idEmpresa }) { empresa ->
-                    TarjetaEmpresa(empresa = empresa, onClick = { onEditarEmpresa(empresa.idEmpresa) })
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    // el espacio de abajo evita que el botón "+" tape la última tarjeta
+                    contentPadding = PaddingValues(
+                        start = Dimens.espacioMedio, end = Dimens.espacioMedio,
+                        top = Dimens.espacioChico, bottom = 88.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.espacioChico)
+                ) {
+                    items(empresasFiltradas, key = { it.idEmpresa }) { empresa ->
+                        TarjetaEmpresa(empresa = empresa, onClick = { onEditarEmpresa(empresa.idEmpresa) })
+                    }
                 }
             }
         }

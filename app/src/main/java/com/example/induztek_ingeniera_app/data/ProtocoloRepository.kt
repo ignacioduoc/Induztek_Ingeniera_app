@@ -142,48 +142,50 @@ class ProtocoloRepository(
     }
 
     fun listarUsuarios(): Flow<List<UsuarioEntity>> {
-        return usuarioDao.listarUsuarios().onStart {
-            try {
-                val correos = try {
-                    RetrofitClient.authApi.listarCorreos().associate { it.usuarioId to it.correo }
-                } catch (_: Exception) {
-                    emptyMap<Long, String>()
-                }
-                RetrofitClient.usuarioApi.listar(null).forEach { remoto ->
-                    val local = usuarioDao.buscarUsuarioPorId(remoto.id).firstOrNull()
-                    if (local == null) {
-                        val correo = correos[remoto.id] ?: return@forEach
-                        try {
-                            usuarioDao.insertarUsuario(
-                                UsuarioEntity(
-                                    idUsuario = remoto.id,
-                                    nombre = remoto.nombre,
-                                    apellido = remoto.apellido,
-                                    correo = correo,
-                                    contrasena = "",
-                                    idRol = remoto.rolId,
-                                    rut = remoto.rut,
-                                    telefono = remoto.telefono,
-                                    idEmpresa = empresaQueExisteEnRoom(remoto.empresaId)
-                                )
-                            )
-                        } catch (_: Exception) { }
-                        return@forEach
-                    }
-                    val actualizado = local.copy(
-                        nombre = remoto.nombre,
-                        apellido = remoto.apellido,
-                        rut = remoto.rut,
-                        telefono = remoto.telefono,
-                        idEmpresa = empresaQueExisteEnRoom(remoto.empresaId),
-                        idRol = remoto.rolId
-                    )
-                    if (actualizado != local) {
-                        try { usuarioDao.actualizarUsuario(actualizado) } catch (_: Exception) { }
-                    }
-                }
+        return usuarioDao.listarUsuarios().onStart { sincronizarUsuarios() }
+    }
+
+    suspend fun sincronizarUsuarios() {
+        try {
+            val correos = try {
+                RetrofitClient.authApi.listarCorreos().associate { it.usuarioId to it.correo }
             } catch (_: Exception) {
+                emptyMap<Long, String>()
             }
+            RetrofitClient.usuarioApi.listar(null).forEach { remoto ->
+                val local = usuarioDao.buscarUsuarioPorId(remoto.id).firstOrNull()
+                if (local == null) {
+                    val correo = correos[remoto.id] ?: return@forEach
+                    try {
+                        usuarioDao.insertarUsuario(
+                            UsuarioEntity(
+                                idUsuario = remoto.id,
+                                nombre = remoto.nombre,
+                                apellido = remoto.apellido,
+                                correo = correo,
+                                contrasena = "",
+                                idRol = remoto.rolId,
+                                rut = remoto.rut,
+                                telefono = remoto.telefono,
+                                idEmpresa = empresaQueExisteEnRoom(remoto.empresaId)
+                            )
+                        )
+                    } catch (_: Exception) { }
+                    return@forEach
+                }
+                val actualizado = local.copy(
+                    nombre = remoto.nombre,
+                    apellido = remoto.apellido,
+                    rut = remoto.rut,
+                    telefono = remoto.telefono,
+                    idEmpresa = empresaQueExisteEnRoom(remoto.empresaId),
+                    idRol = remoto.rolId
+                )
+                if (actualizado != local) {
+                    try { usuarioDao.actualizarUsuario(actualizado) } catch (_: Exception) { }
+                }
+            }
+        } catch (_: Exception) {
         }
     }
 
@@ -298,7 +300,7 @@ class ProtocoloRepository(
         return equipoDao.obtenerEmpresas().onStart { sincronizarEmpresas() }
     }
 
-    private suspend fun sincronizarEmpresas() {
+    suspend fun sincronizarEmpresas() {
         try {
             RetrofitClient.empresaApi.listar().forEach { remota ->
                 val local = equipoDao.buscarEmpresaPorId(remota.id)
@@ -346,15 +348,23 @@ class ProtocoloRepository(
     }
 
     fun obtenerTodosLosEquipos(): Flow<List<EquipoConDetalles>> {
-        return equipoDao.obtenerTodos().onStart {
-            try {
-                val remotos = RetrofitClient.equipoApi.listarTodos().map { it.toEntity() }
-                if (remotos.isNotEmpty()) {
-                    equipoDao.insertarEquipos(remotos)
-                }
-            } catch (_: Exception) {
+        return equipoDao.obtenerTodos().onStart { sincronizarEquipos() }
+    }
+
+    suspend fun sincronizarEquipos() {
+        try {
+            val remotos = RetrofitClient.equipoApi.listarTodos().map { it.toEntity() }
+            if (remotos.isNotEmpty()) {
+                equipoDao.insertarEquipos(remotos)
             }
+        } catch (_: Exception) {
         }
+    }
+
+    suspend fun sincronizarTodo() {
+        sincronizarEmpresas()
+        sincronizarUsuarios()
+        sincronizarEquipos()
     }
 
     fun obtenerEquiposPorCliente(idCliente: Long): Flow<List<EquipoConDetalles>> {
@@ -369,7 +379,7 @@ class ProtocoloRepository(
     }
 
     fun obtenerEquiposPorTecnico(idTecnico: Long): Flow<List<EquipoConDetalles>> {
-        return equipoDao.obtenerEquiposPorTecnico(idTecnico)
+        return equipoDao.obtenerEquiposPorTecnico(idTecnico).onStart { sincronizarEquipos() }
     }
 
     fun buscarEquipoPorId(idEquipo: Long): Flow<EquipoEntity?> {

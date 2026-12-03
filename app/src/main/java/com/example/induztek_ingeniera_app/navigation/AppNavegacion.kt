@@ -69,6 +69,7 @@ fun AppNavegacion(
     val usuariosAdmin by adminUsuariosViewModel.usuarios.collectAsStateWithLifecycle()
     val empresasAdmin by adminEmpresasViewModel.empresas.collectAsStateWithLifecycle()
     val equiposAdmin by adminEquiposViewModel.equipos.collectAsStateWithLifecycle()
+    val refrescando by protocolosViewModel.refrescando.collectAsStateWithLifecycle()
 
     val rutaInicial = remember { rutaDeInicio(usuarioActual) }
 
@@ -123,6 +124,8 @@ fun AppNavegacion(
 
         composable(Ruta.InicioTecnico.ruta) {
             InicioTecnicoScreen(
+                refrescando = refrescando,
+                onRefrescar = { protocolosViewModel.refrescar() },
                 usuario = usuarioActual,
                 equipos = equipos,
                 onAgregarEquipo = { navController.navigate(Ruta.AgregarEquipo.ruta) },
@@ -176,6 +179,8 @@ fun AppNavegacion(
 
         composable(Ruta.InicioCliente.ruta) {
             InicioClienteScreen(
+                refrescando = refrescando,
+                onRefrescar = { protocolosViewModel.refrescar() },
                 usuario = usuarioActual,
                 protocolos = protocolos,
                 onVerHistorial = { idEquipo -> navController.navigate(Ruta.Historial.crear(idEquipo)) },
@@ -200,6 +205,8 @@ fun AppNavegacion(
         // ---- Cliente: "Mis equipos" ----
         composable(Ruta.MisEquipos.ruta) {
             MisEquiposScreen(
+                refrescando = refrescando,
+                onRefrescar = { protocolosViewModel.refrescar() },
                 equipos = equipos,
                 protocolos = protocolos,
                 onVerUltimaPrueba = { idEquipo ->
@@ -221,6 +228,8 @@ fun AppNavegacion(
         composable(Ruta.EmpresasConsulta.ruta) {
             val esCliente = usuarioActual?.rolId == Rol.ID_CLIENTE
             EmpresasConsultaScreen(
+                refrescando = refrescando,
+                onRefrescar = { protocolosViewModel.refrescar() },
                 titulo = stringResource(if (esCliente) R.string.menu_mi_empresa else R.string.menu_empresas),
                 indicacion = stringResource(
                     if (esCliente) R.string.indicacion_mi_empresa else R.string.indicacion_empresas_consulta
@@ -251,6 +260,7 @@ fun AppNavegacion(
 
         composable(Ruta.AdminUsuarios.ruta) {
             val esSupervisor = usuarioActual?.rolId == Rol.ID_SUPERVISOR
+            val refrescandoUsuarios by adminUsuariosViewModel.refrescando.collectAsStateWithLifecycle()
             AdminUsuariosScreen(
                 usuarios = if (esSupervisor) {
                     usuariosAdmin.filter { it.rolId == Rol.ID_TECNICO || it.rolId == Rol.ID_CLIENTE }
@@ -265,7 +275,9 @@ fun AppNavegacion(
                     adminUsuariosViewModel.abrirFormulario(idUsuario)
                     navController.navigate(Ruta.AdminUsuarioForm.ruta)
                 },
-                onVolver = { navController.navigateUp() }
+                onVolver = { navController.navigateUp() },
+                refrescando = refrescandoUsuarios,
+                onRefrescar = { adminUsuariosViewModel.refrescar() }
             )
         }
 
@@ -279,6 +291,8 @@ fun AppNavegacion(
 
         composable(Ruta.AdminEmpresas.ruta) {
             AdminEmpresasScreen(
+                refrescando = refrescando,
+                onRefrescar = { protocolosViewModel.refrescar() },
                 empresas = empresasAdmin,
                 onNuevaEmpresa = {
                     adminEmpresasViewModel.abrirFormulario(0)
@@ -301,6 +315,8 @@ fun AppNavegacion(
 
         composable(Ruta.AdminEquipos.ruta) {
             AdminEquiposScreen(
+                refrescando = refrescando,
+                onRefrescar = { protocolosViewModel.refrescar() },
                 equipos = equiposAdmin,
                 onNuevoEquipo = {
                     adminEquiposViewModel.abrirFormulario(0)
@@ -382,6 +398,8 @@ fun AppNavegacion(
 
             if (equipo != null) {
                 HistorialScreen(
+                    refrescando = refrescando,
+                    onRefrescar = { protocolosViewModel.refrescar() },
                     equipo = equipo,
                     historial = historial,
                     onVolver = { navController.navigateUp() }
@@ -400,6 +418,8 @@ fun AppNavegacion(
 
         composable(Ruta.InicioSupervisor.ruta) {
             InicioSupervisorScreen(
+                refrescando = refrescando,
+                onRefrescar = { protocolosViewModel.refrescar() },
                 usuario = usuarioActual,
                 viewModel = supervisorViewModel,
                 onIrGestionUsuarios = { navController.navigate(Ruta.AdminUsuarios.ruta) },

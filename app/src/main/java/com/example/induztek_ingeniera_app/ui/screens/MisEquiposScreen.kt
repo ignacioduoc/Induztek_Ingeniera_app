@@ -26,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -68,7 +69,9 @@ fun MisEquiposScreen(
     onVerUltimaPrueba: (Long) -> Unit,
     onVerHistorial: (Long) -> Unit,
     onSolicitarEquipo: ((codigo: String, tipo: String, instalacion: String, direccion: String, onResultado: (Boolean) -> Unit) -> Unit)? = null,
-    onVolver: () -> Unit
+    onVolver: () -> Unit,
+    refrescando: Boolean = false,
+    onRefrescar: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var consulta by rememberSaveable { mutableStateOf("") }
@@ -163,30 +166,36 @@ fun MisEquiposScreen(
                 )
             }
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = Dimens.espacioMedio, end = Dimens.espacioMedio,
-                    top = Dimens.espacioChico, bottom = Dimens.espacioMedio
-                ),
-                verticalArrangement = Arrangement.spacedBy(Dimens.espacioChico)
+            PullToRefreshBox(
+                isRefreshing = refrescando,
+                onRefresh = onRefrescar,
+                modifier = Modifier.fillMaxSize()
             ) {
-                items(equiposFiltrados, key = { it.id }) { equipo ->
-                    val ultima = protocolos.filter { it.equipoId == equipo.id }.maxByOrNull { it.fechaHora }
-                    val direccion = equipo.direccion.ifBlank { equipo.direccionEmpresa }
-                    TarjetaMiEquipo(
-                        titulo = "${equipo.codigo} · ${equipo.tipo}",
-                        instalacion = equipo.instalacion,
-                        direccion = direccion,
-                        fecha = ultima?.let { formatearFecha(it.fechaHora) },
-                        resultado = ultima?.resultado,
-                        estado = ultima?.estado,
-                        empresa = equipo.empresaCliente,
-                        tecnico = ultima?.nombreTecnico.orEmpty(),
-                        onClick = { onVerUltimaPrueba(equipo.id) },
-                        onVerMapa = { abrirEnMapas(context, equipo.latitud, equipo.longitud, direccion) },
-                        onVerHistorial = { onVerHistorial(equipo.id) }
-                    )
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = Dimens.espacioMedio, end = Dimens.espacioMedio,
+                        top = Dimens.espacioChico, bottom = Dimens.espacioMedio
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.espacioChico)
+                ) {
+                    items(equiposFiltrados, key = { it.id }) { equipo ->
+                        val ultima = protocolos.filter { it.equipoId == equipo.id }.maxByOrNull { it.fechaHora }
+                        val direccion = equipo.direccion.ifBlank { equipo.direccionEmpresa }
+                        TarjetaMiEquipo(
+                            titulo = "${equipo.codigo} · ${equipo.tipo}",
+                            instalacion = equipo.instalacion,
+                            direccion = direccion,
+                            fecha = ultima?.let { formatearFecha(it.fechaHora) },
+                            resultado = ultima?.resultado,
+                            estado = ultima?.estado,
+                            empresa = equipo.empresaCliente,
+                            tecnico = ultima?.nombreTecnico.orEmpty(),
+                            onClick = { onVerUltimaPrueba(equipo.id) },
+                            onVerMapa = { abrirEnMapas(context, equipo.latitud, equipo.longitud, direccion) },
+                            onVerHistorial = { onVerHistorial(equipo.id) }
+                        )
+                    }
                 }
             }
         }

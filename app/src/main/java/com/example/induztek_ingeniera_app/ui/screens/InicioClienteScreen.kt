@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -78,7 +79,9 @@ fun InicioClienteScreen(
     onCerrarSesion: () -> Unit,
     onVerProtocolo: (Long) -> Unit,
     onVerHistorial: (Long) -> Unit = {},
-    onSolicitarEquipo: ((codigo: String, tipo: String, instalacion: String, direccion: String, onResultado: (Boolean) -> Unit) -> Unit)? = null
+    onSolicitarEquipo: ((codigo: String, tipo: String, instalacion: String, direccion: String, onResultado: (Boolean) -> Unit) -> Unit)? = null,
+    refrescando: Boolean = false,
+    onRefrescar: () -> Unit = {}
 ) {
 
     val context = LocalContext.current
@@ -162,95 +165,102 @@ fun InicioClienteScreen(
             },
             containerColor = MaterialTheme.colorScheme.background
         ) { innerPadding ->
-            LazyColumn(
+            PullToRefreshBox(
+                isRefreshing = refrescando,
+                onRefresh = onRefrescar,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
-                contentPadding = PaddingValues(Dimens.espacioMedio),
-                verticalArrangement = Arrangement.spacedBy(Dimens.espacioChico)
+                    .padding(innerPadding)
             ) {
-                item {
-                    TarjetaBienvenida(usuario = usuario)
-                }
-
-                // Sección de seguimiento en tiempo real de solicitudes recién ingresadas
-                if (solicitudesEnCurso.isNotEmpty()) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize(),
+                    contentPadding = PaddingValues(Dimens.espacioMedio),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.espacioChico)
+                ) {
                     item {
-                        Text(
-                            text = "Solicitudes en curso (${solicitudesEnCurso.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = Dimens.espacioChico)
-                        )
+                        TarjetaBienvenida(usuario = usuario)
                     }
-                    items(solicitudesEnCurso, key = { "sol_${it.id}" }) { equipo ->
-                        TarjetaSolicitudEstado(equipo = equipo)
-                    }
-                }
 
-                item {
-                    BarraBusquedaFiltro(
-                        consulta = consulta,
-                        onConsultaCambia = { consulta = it },
-                        placeholder = stringResource(R.string.buscar_protocolos),
-                        grupos = listOf(
-                            GrupoFiltro(
-                                titulo = stringResource(R.string.filtro_resultado),
-                                opciones = Resultado.entries.map { it.etiqueta },
-                                seleccionada = resultadoElegido,
-                                onElegir = { resultadoElegido = it }
-                            ),
-                            GrupoFiltro(
-                                titulo = stringResource(R.string.filtro_estado),
-                                opciones = EstadoProtocolo.entries.map { it.etiqueta },
-                                seleccionada = estadoElegido,
-                                onElegir = { estadoElegido = it }
-                            ),
-                            GrupoFiltro(
-                                titulo = stringResource(R.string.filtro_equipo),
-                                opciones = equiposLista,
-                                seleccionada = equipoElegido,
-                                onElegir = { equipoElegido = it }
+                    // Sección de seguimiento en tiempo real de solicitudes recién ingresadas
+                    if (solicitudesEnCurso.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = "Solicitudes en curso (${solicitudesEnCurso.size})",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = Dimens.espacioChico)
+                            )
+                        }
+                        items(solicitudesEnCurso, key = { "sol_${it.id}" }) { equipo ->
+                            TarjetaSolicitudEstado(equipo = equipo)
+                        }
+                    }
+
+                    item {
+                        BarraBusquedaFiltro(
+                            consulta = consulta,
+                            onConsultaCambia = { consulta = it },
+                            placeholder = stringResource(R.string.buscar_protocolos),
+                            grupos = listOf(
+                                GrupoFiltro(
+                                    titulo = stringResource(R.string.filtro_resultado),
+                                    opciones = Resultado.entries.map { it.etiqueta },
+                                    seleccionada = resultadoElegido,
+                                    onElegir = { resultadoElegido = it }
+                                ),
+                                GrupoFiltro(
+                                    titulo = stringResource(R.string.filtro_estado),
+                                    opciones = EstadoProtocolo.entries.map { it.etiqueta },
+                                    seleccionada = estadoElegido,
+                                    onElegir = { estadoElegido = it }
+                                ),
+                                GrupoFiltro(
+                                    titulo = stringResource(R.string.filtro_equipo),
+                                    opciones = equiposLista,
+                                    seleccionada = equipoElegido,
+                                    onElegir = { equipoElegido = it }
+                                )
                             )
                         )
-                    )
-                }
+                    }
 
-                item {
-                    Text(
-                        text = stringResource(R.string.indicacion_protocolos),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                if (protocolos.isEmpty() || protocolosFiltrados.isEmpty()) {
                     item {
                         Text(
-                            text = stringResource(
-                                if (protocolos.isEmpty()) R.string.lista_vacia_protocolos else R.string.sin_resultados
-                            ),
+                            text = stringResource(R.string.indicacion_protocolos),
                             style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(vertical = Dimens.espacioChico)
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
-                }
 
-                items(protocolosFiltrados, key = { it.id }) { protocolo ->
-                    TarjetaMiEquipo(
-                        titulo = "${protocolo.codigoEquipo} · ${protocolo.tipoEquipo}",
-                        instalacion = protocolo.instalacion,
-                        direccion = protocolo.direccionEquipo,
-                        fecha = formatearFecha(protocolo.fechaHora),
-                        resultado = protocolo.resultado,
-                        estado = protocolo.estado,
-                        empresa = usuario?.empresa.orEmpty(),
-                        tecnico = protocolo.nombreTecnico,
-                        onClick = { onVerProtocolo(protocolo.id) },
-                        onVerMapa = { abrirEnMapas(context, 0.0, 0.0, protocolo.direccionEquipo) },
-                        onVerHistorial = { onVerHistorial(protocolo.equipoId) }
-                    )
+                    if (protocolos.isEmpty() || protocolosFiltrados.isEmpty()) {
+                        item {
+                            Text(
+                                text = stringResource(
+                                    if (protocolos.isEmpty()) R.string.lista_vacia_protocolos else R.string.sin_resultados
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(vertical = Dimens.espacioChico)
+                            )
+                        }
+                    }
+
+                    items(protocolosFiltrados, key = { it.id }) { protocolo ->
+                        TarjetaMiEquipo(
+                            titulo = "${protocolo.codigoEquipo} · ${protocolo.tipoEquipo}",
+                            instalacion = protocolo.instalacion,
+                            direccion = protocolo.direccionEquipo,
+                            fecha = formatearFecha(protocolo.fechaHora),
+                            resultado = protocolo.resultado,
+                            estado = protocolo.estado,
+                            empresa = usuario?.empresa.orEmpty(),
+                            tecnico = protocolo.nombreTecnico,
+                            onClick = { onVerProtocolo(protocolo.id) },
+                            onVerMapa = { abrirEnMapas(context, 0.0, 0.0, protocolo.direccionEquipo) },
+                            onVerHistorial = { onVerHistorial(protocolo.equipoId) }
+                        )
+                    }
                 }
             }
         }

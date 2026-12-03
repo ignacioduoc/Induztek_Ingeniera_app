@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -32,8 +33,24 @@ class ProtocolosViewModel(private val repository: ProtocoloRepository) : ViewMod
     private val _usuarioActual = MutableStateFlow<Usuario?>(null)
     val usuarioActual: StateFlow<Usuario?> = _usuarioActual.asStateFlow()
 
+    // Cada vez que cambia, las listas se vuelven a pedir al servidor (deslizar para actualizar)
+    private val _recarga = MutableStateFlow(0)
+    private val usuarioConRecarga = combine(_usuarioActual, _recarga) { usuario, _ -> usuario }
+
+    private val _refrescando = MutableStateFlow(false)
+    val refrescando: StateFlow<Boolean> = _refrescando.asStateFlow()
+
+    fun refrescar() {
+        viewModelScope.launch {
+            _refrescando.value = true
+            repository.sincronizarTodo()
+            _recarga.value++
+            _refrescando.value = false
+        }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    val equipos: StateFlow<List<Equipo>> = _usuarioActual
+    val equipos: StateFlow<List<Equipo>> = usuarioConRecarga
         .flatMapLatest { usuario ->
             when (usuario?.rolId) {
                 Rol.ID_TECNICO -> repository.obtenerEquiposPorTecnico(usuario.id).map { lista ->
@@ -51,7 +68,7 @@ class ProtocolosViewModel(private val repository: ProtocoloRepository) : ViewMod
         )
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val protocolos: StateFlow<List<Protocolo>> = _usuarioActual
+    val protocolos: StateFlow<List<Protocolo>> = usuarioConRecarga
         .flatMapLatest { usuario ->
             if (usuario != null && usuario.rolId == 2L) { // 2L = Rol Cliente
                 repository.listarProtocolosDeCliente(usuario.id).map { listaEntities ->
@@ -69,7 +86,7 @@ class ProtocolosViewModel(private val repository: ProtocoloRepository) : ViewMod
     // Tarea 4: datos para el formulario "Agregar equipo".
     // Empiezan a cargar después del login (como "equipos"), cuando los datos de ejemplo ya existen.
     @OptIn(ExperimentalCoroutinesApi::class)
-    val empresas: StateFlow<List<EmpresaEntity>> = _usuarioActual
+    val empresas: StateFlow<List<EmpresaEntity>> = usuarioConRecarga
         .flatMapLatest { usuario ->
             if (usuario == null) flowOf<List<EmpresaEntity>>(emptyList())
             else repository.obtenerEmpresas()
@@ -81,7 +98,7 @@ class ProtocolosViewModel(private val repository: ProtocoloRepository) : ViewMod
 
     // Solo los usuarios con rol Cliente (los posibles dueños de un equipo)
     @OptIn(ExperimentalCoroutinesApi::class)
-    val clientes: StateFlow<List<UsuarioEntity>> = _usuarioActual
+    val clientes: StateFlow<List<UsuarioEntity>> = usuarioConRecarga
         .flatMapLatest { usuario ->
             if (usuario == null) flowOf<List<UsuarioEntity>>(emptyList())
             else repository.listarUsuarios().map { lista -> lista.filter { it.idRol == Rol.ID_CLIENTE } }
@@ -222,8 +239,10 @@ class ProtocolosViewModel(private val repository: ProtocoloRepository) : ViewMod
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun historialDe(equipoId: Long): StateFlow<List<Protocolo>> {
-        return repository.listarProtocolosDeEquipo(equipoId)
+        return _recarga
+            .flatMapLatest { repository.listarProtocolosDeEquipo(equipoId) }
             .map { lista -> lista.map { it.toDomainModel() } }
             .stateIn(
                 scope = viewModelScope,

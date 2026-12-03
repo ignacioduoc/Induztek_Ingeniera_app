@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -83,7 +84,9 @@ fun InicioTecnicoScreen(
     onCerrarSesion: () -> Unit,
     onNuevaPrueba: (Long) -> Unit = {},
     onVerHistorial: (Long) -> Unit = {},
-    onGuardarUbicacion: (idEquipo: Long, direccion: String, lat: Double, lng: Double) -> Unit = { _, _, _, _ -> }
+    onGuardarUbicacion: (idEquipo: Long, direccion: String, lat: Double, lng: Double) -> Unit = { _, _, _, _ -> },
+    refrescando: Boolean = false,
+    onRefrescar: () -> Unit = {}
 ) {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -271,82 +274,88 @@ fun InicioTecnicoScreen(
                     )
                 }
 
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = Dimens.espacioMedio, top = Dimens.espacioMedio, end = Dimens.espacioMedio, bottom = 88.dp),
-                    verticalArrangement = Arrangement.spacedBy(Dimens.espacioChico)
+                PullToRefreshBox(
+                    isRefreshing = refrescando,
+                    onRefresh = onRefrescar,
+                    modifier = Modifier.fillMaxSize()
                 ) {
-                    items(equiposFiltrados, key = { it.id }) { equipo ->
-                        Card(
-                            onClick = { onNuevaPrueba(equipo.id) },
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(Dimens.espacioMedio),
-                                verticalArrangement = Arrangement.spacedBy(Dimens.espacioChico)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = Dimens.espacioMedio, top = Dimens.espacioMedio, end = Dimens.espacioMedio, bottom = 88.dp),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.espacioChico)
+                    ) {
+                        items(equiposFiltrados, key = { it.id }) { equipo ->
+                            Card(
+                                onClick = { onNuevaPrueba(equipo.id) },
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                             ) {
-                                // Encabezado: equipo + instalación a la izquierda, acciones a la derecha
-                                Row(verticalAlignment = Alignment.Top) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "${equipo.codigo} · ${equipo.tipo}",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            text = equipo.instalacion,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                Column(
+                                    modifier = Modifier.padding(Dimens.espacioMedio),
+                                    verticalArrangement = Arrangement.spacedBy(Dimens.espacioChico)
+                                ) {
+                                    // Encabezado: equipo + instalación a la izquierda, acciones a la derecha
+                                    Row(verticalAlignment = Alignment.Top) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "${equipo.codigo} · ${equipo.tipo}",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Text(
+                                                text = equipo.instalacion,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        // Abre la ubicación del equipo en la app de mapas
+                                        IconButton(onClick = {
+                                            abrirEnMapas(context, equipo.latitud, equipo.longitud, equipo.direccion)
+                                        }) {
+                                            Icon(
+                                                imageVector = Icons.Default.LocationOn,
+                                                contentDescription = stringResource(R.string.cd_ver_mapa),
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        IconButton(onClick = { onVerHistorial(equipo.id) }) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_bar_chart),
+                                                contentDescription = stringResource(R.string.cd_historial),
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
                                     }
-                                    // Abre la ubicación del equipo en la app de mapas
-                                    IconButton(onClick = {
-                                        abrirEnMapas(context, equipo.latitud, equipo.longitud, equipo.direccion)
-                                    }) {
-                                        Icon(
-                                            imageVector = Icons.Default.LocationOn,
-                                            contentDescription = stringResource(R.string.cd_ver_mapa),
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                    IconButton(onClick = { onVerHistorial(equipo.id) }) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_bar_chart),
-                                            contentDescription = stringResource(R.string.cd_historial),
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                }
 
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                                // Datos del equipo: Cliente y, justo debajo, su Empresa
-                                if (equipo.nombreCliente.isNotBlank()) {
+                                    // Datos del equipo: Cliente y, justo debajo, su Empresa
+                                    if (equipo.nombreCliente.isNotBlank()) {
+                                        FilaDato(
+                                            icono = Icons.Default.Person,
+                                            etiqueta = stringResource(R.string.etiqueta_cliente_tarjeta),
+                                            valor = equipo.nombreCliente
+                                        )
+                                    }
+                                    if (equipo.empresaCliente.isNotBlank()) {
+                                        FilaDato(
+                                            icono = Icons.Default.Business,
+                                            etiqueta = stringResource(R.string.etiqueta_empresa_tarjeta),
+                                            valor = equipo.empresaCliente
+                                        )
+                                    }
                                     FilaDato(
-                                        icono = Icons.Default.Person,
-                                        etiqueta = stringResource(R.string.etiqueta_cliente_tarjeta),
-                                        valor = equipo.nombreCliente
+                                        icono = Icons.Default.LocationOn,
+                                        etiqueta = stringResource(R.string.etiqueta_direccion_tarjeta),
+                                        valor = if (equipo.direccion.isNotBlank()) equipo.direccion
+                                        else stringResource(R.string.agregar_direccion),
+                                        colorValor = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.clickable {
+                                            textoDireccionTemp = equipo.direccion
+                                            equipoAEditar = equipo
+                                        }
                                     )
                                 }
-                                if (equipo.empresaCliente.isNotBlank()) {
-                                    FilaDato(
-                                        icono = Icons.Default.Business,
-                                        etiqueta = stringResource(R.string.etiqueta_empresa_tarjeta),
-                                        valor = equipo.empresaCliente
-                                    )
-                                }
-                                FilaDato(
-                                    icono = Icons.Default.LocationOn,
-                                    etiqueta = stringResource(R.string.etiqueta_direccion_tarjeta),
-                                    valor = if (equipo.direccion.isNotBlank()) equipo.direccion
-                                    else stringResource(R.string.agregar_direccion),
-                                    colorValor = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.clickable {
-                                        textoDireccionTemp = equipo.direccion
-                                        equipoAEditar = equipo
-                                    }
-                                )
                             }
                         }
                     }

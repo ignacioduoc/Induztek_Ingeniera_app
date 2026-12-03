@@ -19,6 +19,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -45,7 +46,9 @@ fun InicioSupervisorScreen(
     viewModel: SupervisorViewModel,
     onIrGestionUsuarios: () -> Unit = {},
     onEditarPerfil: () -> Unit,
-    onCerrarSesion: () -> Unit
+    onCerrarSesion: () -> Unit,
+    refrescando: Boolean = false,
+    onRefrescar: () -> Unit = {}
 ) {
     val equipos by viewModel.equipos.collectAsStateWithLifecycle()
     val tecnicos by viewModel.tecnicos.collectAsStateWithLifecycle()
@@ -94,51 +97,57 @@ fun InicioSupervisorScreen(
             }
 
             if (tabSeleccionada == 0) {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(Dimens.espacioPantalla),
-                    verticalArrangement = Arrangement.spacedBy(Dimens.espacioMedio)
+                PullToRefreshBox(
+                    isRefreshing = refrescando,
+                    onRefresh = onRefrescar,
+                    modifier = Modifier.fillMaxSize()
                 ) {
-                    items(equipos, key = { it.equipo.id_equipo }) { item ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(Dimens.espacioMedio),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(Dimens.espacioPantalla),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.espacioMedio)
+                    ) {
+                        items(equipos, key = { it.equipo.id_equipo }) { item ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                             ) {
-                                Text(
-                                    text = "${item.equipo.codigo} · ${item.equipo.tipo}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "Instalación: ${item.equipo.instalacion}",
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                                Text(
-                                    text = "Cliente: ${item.nombreCliente.ifBlank { "Sin cliente" }} (${item.nombreEmpresa.ifBlank { "Particular" }})",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                Text(
-                                    text = if (item.nombreTecnico.isNotBlank())
-                                        "Técnico asignado: ${item.nombreTecnico}"
-                                    else
-                                        "Estado: Pendiente de asignar técnico",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (item.nombreTecnico.isNotBlank())
-                                        MaterialTheme.colorScheme.primary
-                                    else
-                                        MaterialTheme.colorScheme.error
-                                )
-                                OutlinedButton(
-                                    onClick = { equipoAAsignar = item },
-                                    modifier = Modifier.fillMaxWidth()
+                                Column(
+                                    modifier = Modifier.padding(Dimens.espacioMedio),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text(if (item.nombreTecnico.isNotBlank()) "Reasignar técnico" else "Asignar técnico")
+                                    Text(
+                                        text = "${item.equipo.codigo} · ${item.equipo.tipo}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Instalación: ${item.equipo.instalacion}",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Text(
+                                        text = "Cliente: ${item.nombreCliente.ifBlank { "Sin cliente" }} (${item.nombreEmpresa.ifBlank { "Particular" }})",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    Text(
+                                        text = if (item.nombreTecnico.isNotBlank())
+                                            "Técnico asignado: ${item.nombreTecnico}"
+                                        else
+                                            "Estado: Pendiente de asignar técnico",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (item.nombreTecnico.isNotBlank())
+                                            MaterialTheme.colorScheme.primary
+                                        else
+                                            MaterialTheme.colorScheme.error
+                                    )
+                                    OutlinedButton(
+                                        onClick = { equipoAAsignar = item },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(if (item.nombreTecnico.isNotBlank()) "Reasignar técnico" else "Asignar técnico")
+                                    }
                                 }
                             }
                         }
@@ -157,23 +166,29 @@ fun InicioSupervisorScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(Dimens.espacioChico)
+                    PullToRefreshBox(
+                        isRefreshing = refrescando,
+                        onRefresh = onRefrescar,
+                        modifier = Modifier.fillMaxSize()
                     ) {
-                        items(tecnicos, key = { it.idUsuario }) { tec ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(Dimens.espacioMedio)) {
-                                    Text(
-                                        text = "${tec.nombre} ${tec.apellido}".trim(),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text("Correo: ${tec.correo}", style = MaterialTheme.typography.bodyMedium)
-                                    Text(
-                                        text = "RUT: ${tec.rut ?: "N/A"} · Tel: ${tec.telefono.ifBlank { "N/A" }}",
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(Dimens.espacioChico)
+                        ) {
+                            items(tecnicos, key = { it.idUsuario }) { tec ->
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(modifier = Modifier.padding(Dimens.espacioMedio)) {
+                                        Text(
+                                            text = "${tec.nombre} ${tec.apellido}".trim(),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text("Correo: ${tec.correo}", style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            text = "RUT: ${tec.rut ?: "N/A"} · Tel: ${tec.telefono.ifBlank { "N/A" }}",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
                                 }
                             }
                         }

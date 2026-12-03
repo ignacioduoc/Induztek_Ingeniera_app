@@ -23,6 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -52,7 +53,9 @@ fun AdminEquiposScreen(
     equipos: List<Equipo>,
     onNuevoEquipo: () -> Unit,
     onEditarEquipo: (Long) -> Unit,
-    onVolver: () -> Unit
+    onVolver: () -> Unit,
+    refrescando: Boolean = false,
+    onRefrescar: () -> Unit = {}
 ) {
     // Lo que escribió el administrador en la búsqueda y lo elegido en los filtros
     var consulta by rememberSaveable { mutableStateOf("") }
@@ -150,17 +153,23 @@ fun AdminEquiposScreen(
                 )
             }
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                // el espacio de abajo evita que el botón "+" tape la última tarjeta
-                contentPadding = PaddingValues(
-                    start = Dimens.espacioMedio, end = Dimens.espacioMedio,
-                    top = Dimens.espacioChico, bottom = 88.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(Dimens.espacioChico)
+            PullToRefreshBox(
+                isRefreshing = refrescando,
+                onRefresh = onRefrescar,
+                modifier = Modifier.fillMaxSize()
             ) {
-                items(equiposFiltrados, key = { it.id }) { equipo ->
-                    TarjetaEquipoAdmin(equipo = equipo, onClick = { onEditarEquipo(equipo.id) })
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    // el espacio de abajo evita que el botón "+" tape la última tarjeta
+                    contentPadding = PaddingValues(
+                        start = Dimens.espacioMedio, end = Dimens.espacioMedio,
+                        top = Dimens.espacioChico, bottom = 88.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.espacioChico)
+                ) {
+                    items(equiposFiltrados, key = { it.id }) { equipo ->
+                        TarjetaEquipoAdmin(equipo = equipo, onClick = { onEditarEquipo(equipo.id) })
+                    }
                 }
             }
         }

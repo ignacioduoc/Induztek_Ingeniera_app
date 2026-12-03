@@ -29,6 +29,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,7 +65,9 @@ fun AdminUsuariosScreen(
     usuarios: List<Usuario>,
     onNuevoUsuario: () -> Unit,
     onEditarUsuario: (Long) -> Unit,
-    onVolver: () -> Unit
+    onVolver: () -> Unit,
+    refrescando: Boolean = false,
+    onRefrescar: () -> Unit = {}
 ) {
     // Lo que escribió el administrador en la búsqueda y el rol elegido en el filtro
     var consulta by rememberSaveable { mutableStateOf("") }
@@ -145,17 +148,23 @@ fun AdminUsuariosScreen(
                 )
             }
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                // el espacio de abajo evita que el botón "+" tape la última tarjeta
-                contentPadding = PaddingValues(
-                    start = Dimens.espacioMedio, end = Dimens.espacioMedio,
-                    top = Dimens.espacioChico, bottom = 88.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(Dimens.espacioChico)
+            PullToRefreshBox(
+                isRefreshing = refrescando,
+                onRefresh = onRefrescar,
+                modifier = Modifier.fillMaxSize()
             ) {
-                items(usuariosFiltrados, key = { it.id }) { usuario ->
-                    TarjetaUsuario(usuario = usuario, onClick = { onEditarUsuario(usuario.id) })
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    // el espacio de abajo evita que el botón "+" tape la última tarjeta
+                    contentPadding = PaddingValues(
+                        start = Dimens.espacioMedio, end = Dimens.espacioMedio,
+                        top = Dimens.espacioChico, bottom = 88.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.espacioChico)
+                ) {
+                    items(usuariosFiltrados, key = { it.id }) { usuario ->
+                        TarjetaUsuario(usuario = usuario, onClick = { onEditarUsuario(usuario.id) })
+                    }
                 }
             }
         }

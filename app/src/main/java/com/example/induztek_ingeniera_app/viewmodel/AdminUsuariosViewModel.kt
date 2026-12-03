@@ -49,6 +49,17 @@ class AdminUsuariosViewModel(private val repository: ProtocoloRepository) : View
     val empresas: StateFlow<List<EmpresaEntity>> = repository.obtenerEmpresas()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private val _refrescando = MutableStateFlow(false)
+    val refrescando: StateFlow<Boolean> = _refrescando.asStateFlow()
+
+    fun refrescar() {
+        viewModelScope.launch {
+            _refrescando.value = true
+            repository.sincronizarUsuarios()
+            _refrescando.value = false
+        }
+    }
+
     private fun nombreDeRol(idRol: Long): String = when (idRol) {
         Rol.ID_TECNICO -> "Técnico"
         Rol.ID_CLIENTE -> "Cliente"

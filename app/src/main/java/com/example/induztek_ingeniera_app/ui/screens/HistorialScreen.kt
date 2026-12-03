@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -77,7 +78,9 @@ private fun valorDe(protocolo: Protocolo, medicion: Medicion): Double = when (me
 fun HistorialScreen(
     equipo: Equipo,
     historial: List<Protocolo>,
-    onVolver: () -> Unit
+    onVolver: () -> Unit,
+    refrescando: Boolean = false,
+    onRefrescar: () -> Unit = {}
 ) {
 
     val context = LocalContext.current
@@ -113,127 +116,134 @@ fun HistorialScreen(
         },
         containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
-        LazyColumn(
+        PullToRefreshBox(
+            isRefreshing = refrescando,
+            onRefresh = onRefrescar,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(Dimens.espacioPantalla),
-            verticalArrangement = Arrangement.spacedBy(Dimens.espacioMedio)
+                .padding(innerPadding)
         ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize(),
+                contentPadding = PaddingValues(Dimens.espacioPantalla),
+                verticalArrangement = Arrangement.spacedBy(Dimens.espacioMedio)
+            ) {
 
-            // Equipo: la misma tarjeta de "Mis equipos" (sin clic ni ícono de estadísticas)
-            item {
-                val direccion = equipo.direccion.ifBlank { equipo.direccionEmpresa }
-                TarjetaMiEquipo(
-                    titulo = "${equipo.codigo} · ${equipo.tipo}",
-                    instalacion = equipo.instalacion,
-                    direccion = direccion,
-                    empresa = equipo.empresaCliente,
-                    onVerMapa = { abrirEnMapas(context, equipo.latitud, equipo.longitud, direccion) }
-                )
-            }
+                // Equipo: la misma tarjeta de "Mis equipos" (sin clic ni ícono de estadísticas)
+                item {
+                    val direccion = equipo.direccion.ifBlank { equipo.direccionEmpresa }
+                    TarjetaMiEquipo(
+                        titulo = "${equipo.codigo} · ${equipo.tipo}",
+                        instalacion = equipo.instalacion,
+                        direccion = direccion,
+                        empresa = equipo.empresaCliente,
+                        onVerMapa = { abrirEnMapas(context, equipo.latitud, equipo.longitud, direccion) }
+                    )
+                }
 
-            item {
-                TarjetaSeccion(titulo = stringResource(R.string.seccion_grafico)) {
+                item {
+                    TarjetaSeccion(titulo = stringResource(R.string.seccion_grafico)) {
 
-                    if (historial.isEmpty()) {
-                        // Aviso amable en vez de una tarjeta vacía
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = Dimens.espacioMedio),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(Dimens.espacioChico)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_bar_chart),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(40.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.sin_pruebas_titulo),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center
-                            )
-                            Text(
-                                text = stringResource(R.string.sin_pruebas_ayuda),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    } else {
-
-                        ExposedDropdownMenuBox(
-                            expanded = expandido,
-                            onExpandedChange = { expandido = it }
-                        ) {
-                            OutlinedTextField(
-                                value = stringResource(medicion.nombre),
-                                onValueChange = {},
-                                readOnly = true,
-                                label = { Text(stringResource(R.string.campo_medicion)) },
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandido) },
-                                shape = EstilosCampo.forma,
-                                colors = EstilosCampo.colores(),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                            )
-                            ExposedDropdownMenu(
-                                expanded = expandido,
-                                onDismissRequest = { expandido = false }
+                        if (historial.isEmpty()) {
+                            // Aviso amable en vez de una tarjeta vacía
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = Dimens.espacioMedio),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(Dimens.espacioChico)
                             ) {
-                                Medicion.entries.forEach { opcion ->
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(opcion.nombre)) },
-                                        onClick = {
-                                            medicion = opcion        // cambian los datos -> el gráfico se anima otra vez
-                                            expandido = false
-                                        }
-                                    )
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_bar_chart),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(40.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.sin_pruebas_titulo),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = stringResource(R.string.sin_pruebas_ayuda),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        } else {
+
+                            ExposedDropdownMenuBox(
+                                expanded = expandido,
+                                onExpandedChange = { expandido = it }
+                            ) {
+                                OutlinedTextField(
+                                    value = stringResource(medicion.nombre),
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    label = { Text(stringResource(R.string.campo_medicion)) },
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandido) },
+                                    shape = EstilosCampo.forma,
+                                    colors = EstilosCampo.colores(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                                )
+                                ExposedDropdownMenu(
+                                    expanded = expandido,
+                                    onDismissRequest = { expandido = false }
+                                ) {
+                                    Medicion.entries.forEach { opcion ->
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(opcion.nombre)) },
+                                            onClick = {
+                                                medicion = opcion        // cambian los datos -> el gráfico se anima otra vez
+                                                expandido = false
+                                            }
+                                        )
+                                    }
                                 }
                             }
+
+
+                            GraficoBarras(datos = datos, colores = colores)
+
+                            Text(
+                                text = stringResource(R.string.leyenda_grafico),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
+                    }
+                }
 
 
-                        GraficoBarras(datos = datos, colores = colores)
-
+                if (historial.isNotEmpty()) {
+                    item {
                         Text(
-                            text = stringResource(R.string.leyenda_grafico),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = stringResource(R.string.seccion_pruebas),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
-            }
 
-
-            if (historial.isNotEmpty()) {
-                item {
-                    Text(
-                        text = stringResource(R.string.seccion_pruebas),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-
-            items(historial, key = { it.id }) { protocolo ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    ListItem(
-                        overlineContent = { Text(formatearFecha(protocolo.fechaHora)) },
-                        headlineContent = { Text(protocolo.tipoPrueba) },
-                        supportingContent = {
-                            Column(verticalArrangement = Arrangement.spacedBy(Dimens.espacioChico)) {
-                                Text(stringResource(R.string.tecnico_nombre, protocolo.nombreTecnico))
-                                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.espacioChico)) {
-                                    EtiquetaEstado(texto = protocolo.resultado.etiqueta, color = colorDe(protocolo.resultado))
-                                    EtiquetaEstado(texto = protocolo.estado.etiqueta, color = colorDe(protocolo.estado))
+                items(historial, key = { it.id }) { protocolo ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        ListItem(
+                            overlineContent = { Text(formatearFecha(protocolo.fechaHora)) },
+                            headlineContent = { Text(protocolo.tipoPrueba) },
+                            supportingContent = {
+                                Column(verticalArrangement = Arrangement.spacedBy(Dimens.espacioChico)) {
+                                    Text(stringResource(R.string.tecnico_nombre, protocolo.nombreTecnico))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.espacioChico)) {
+                                        EtiquetaEstado(texto = protocolo.resultado.etiqueta, color = colorDe(protocolo.resultado))
+                                        EtiquetaEstado(texto = protocolo.estado.etiqueta, color = colorDe(protocolo.estado))
+                                    }
                                 }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
             }
         }

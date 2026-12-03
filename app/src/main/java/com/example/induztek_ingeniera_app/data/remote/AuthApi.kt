@@ -26,4 +26,12 @@ interface AuthApi {
 
     @GET("api/auth/existe")
     suspend fun existeCorreo(@Query("correo") correo: String): Boolean
+
+    @GET("api/auth/credenciales")
+    suspend fun listarCorreos(): List<CorreoUsuarioResponse>
 }
+
+data class CorreoUsuarioResponse(
+    val usuarioId: Long,
+    val correo: String
+)

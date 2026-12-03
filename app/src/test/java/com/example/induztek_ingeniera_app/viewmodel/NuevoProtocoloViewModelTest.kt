@@ -7,12 +7,6 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
-// =====================================================================
-//  NUEVO (Pruebas unitarias) — NuevoProtocoloViewModelTest.kt
-//  ---------------------------------------------------------------------
-//  Truco: llenarProtocoloValido() deja TODO correcto y cada prueba
-//  "rompe" solo UNA cosa.
-// =====================================================================
 
 class NuevoProtocoloViewModelTest {
 

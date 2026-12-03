@@ -8,10 +8,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 
-// =====================================================================
-//  NUEVO (Pruebas unitarias) — PerfilViewModelTest.kt
-// =====================================================================
-
 class PerfilViewModelTest {
 
     private lateinit var viewModel: PerfilViewModel

@@ -9,17 +9,6 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
-// =====================================================================
-//  NUEVO (Pruebas unitarias) — LoginViewModelTest.kt
-//  ---------------------------------------------------------------------
-//  Una prueba unitaria revisa UNA pieza pequeña del código (aquí, el
-//  LoginViewModel) sin abrir la app, sin emulador y sin servidor.
-//
-//  Cada prueba sigue el patrón AAA:
-//   1. Preparar  -> dejar el ViewModel en el estado que necesito
-//   2. Ejecutar  -> llamar a la función que quiero probar
-//   3. Verificar -> comprobar que el resultado es el esperado
-// =====================================================================
 
 class LoginViewModelTest {
 

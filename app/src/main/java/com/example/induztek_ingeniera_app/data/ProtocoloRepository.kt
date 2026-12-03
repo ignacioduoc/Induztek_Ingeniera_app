@@ -10,14 +10,18 @@ import com.example.induztek_ingeniera_app.data.entities.EquipoEntity
 import com.example.induztek_ingeniera_app.data.entities.ProtocoloConDetalles
 import com.example.induztek_ingeniera_app.data.entities.ProtocoloEntity
 import com.example.induztek_ingeniera_app.data.entities.UsuarioEntity
+import com.example.induztek_ingeniera_app.data.remote.ActualizarUsuarioRequest
 import com.example.induztek_ingeniera_app.data.remote.AsignarTecnicoRequest
+import com.example.induztek_ingeniera_app.data.remote.CambiarContrasenaRequest
+import com.example.induztek_ingeniera_app.data.remote.CredencialRequest
 import com.example.induztek_ingeniera_app.data.remote.EmpresaRequest
 import com.example.induztek_ingeniera_app.data.remote.EquipoApiDto
 import com.example.induztek_ingeniera_app.data.remote.LoginRequest
 import com.example.induztek_ingeniera_app.data.remote.ProtocoloApiDto
+import com.example.induztek_ingeniera_app.data.remote.RegistroRequest
 import com.example.induztek_ingeniera_app.data.remote.RetrofitClient
 import com.example.induztek_ingeniera_app.data.remote.UbicacionRequestDto
-import com.example.induztek_ingeniera_app.data.remote.aUsuario
+import com.example.induztek_ingeniera_app.data.remote.UsuarioResponse
 import com.example.induztek_ingeniera_app.model.Rol
 import com.example.induztek_ingeniera_app.model.Usuario
 import kotlinx.coroutines.flow.Flow
@@ -58,25 +62,56 @@ class ProtocoloRepository(
     private val equipoDao: EquipoDao
 ) {
 
-    // JWT de la sesión actual
     var tokenSesion: String? = null
         private set
-
-    // ---------- Sesión ----------
 
     suspend fun iniciarSesion(correo: String, contrasena: String): Usuario? {
         return try {
             val login = RetrofitClient.authApi.iniciarSesion(LoginRequest(correo, contrasena))
             tokenSesion = login.token
-            val usuario = RetrofitClient.usuarioApi.obtener(login.usuarioId)
-            usuario.aUsuario(correo = correo, cuentaConfigurada = !login.primerIngreso)
+            val remoto = RetrofitClient.usuarioApi.obtener(login.usuarioId)
+            val existiaEnTelefono = usuarioDao.buscarUsuarioPorId(remoto.id).firstOrNull() != null
+            val local = guardarUsuarioRemotoEnRoom(remoto, correo.trim(), contrasena)
+            val configurada = !login.primerIngreso && (!existiaEnTelefono || local.preguntaSeguridad.isNotBlank())
+            local.toDomainModel().copy(tienePreguntaSeguridad = configurada)
         } catch (e: HttpException) {
-            if (e.code() == 401) null
+            if (e.code() == 401) usuarioDao.iniciarSesion(correo, contrasena)?.toDomainModel()
             else throw Exception("Error del servidor (${e.code()})")
         } catch (e: IOException) {
-            // Sin conexión: respaldo local
             usuarioDao.iniciarSesion(correo, contrasena)?.toDomainModel()
         }
+    }
+
+    private suspend fun guardarUsuarioRemotoEnRoom(remoto: UsuarioResponse, correo: String, contrasena: String): UsuarioEntity {
+        val local = usuarioDao.buscarUsuarioPorId(remoto.id).firstOrNull()
+        val base = local ?: UsuarioEntity(
+            idUsuario = remoto.id,
+            nombre = remoto.nombre,
+            correo = correo,
+            contrasena = contrasena,
+            idRol = remoto.rolId
+        )
+        val actualizado = base.copy(
+            nombre = remoto.nombre,
+            apellido = remoto.apellido,
+            rut = remoto.rut,
+            telefono = remoto.telefono,
+            idEmpresa = empresaQueExisteEnRoom(remoto.empresaId),
+            idRol = remoto.rolId,
+            correo = correo,
+            contrasena = contrasena
+        )
+        try {
+            if (local == null) usuarioDao.insertarUsuario(actualizado) else usuarioDao.actualizarUsuario(actualizado)
+        } catch (_: Exception) {
+        }
+        return actualizado
+    }
+
+    private suspend fun empresaQueExisteEnRoom(idEmpresa: Long?): Long? {
+        if (idEmpresa == null) return null
+        if (equipoDao.buscarEmpresaPorId(idEmpresa) == null) sincronizarEmpresas()
+        return if (equipoDao.buscarEmpresaPorId(idEmpresa) != null) idEmpresa else null
     }
 
     suspend fun buscarUsuarioPorId(id: Long): Usuario? {
@@ -93,27 +128,109 @@ class ProtocoloRepository(
     }
 
     suspend fun cambiarContrasena(correo: String, nueva: String): Boolean {
-        return usuarioDao.actualizarContrasena(correo, nueva) > 0
+        val original = usuarioDao.buscarPorCorreo(correo.trim())
+        val localOk = usuarioDao.actualizarContrasena(correo, nueva) > 0
+        if (localOk && original != null) {
+            sincronizarContrasena(original.correo, original.contrasena, nueva)
+        }
+        return localOk
     }
 
     suspend fun actualizarPerfilUsuario(idUsuario: Long, nombre: String, correo: String, fotoPerfil: String?) {
         usuarioDao.actualizarPerfil(idUsuario, nombre, correo, fotoPerfil)
+        usuarioDao.buscarUsuarioPorId(idUsuario).firstOrNull()?.let { enviarDatosUsuario(it) }
     }
 
-
-    // ---------- Usuarios ----------
-
     fun listarUsuarios(): Flow<List<UsuarioEntity>> {
-        return usuarioDao.listarUsuarios()
+        return usuarioDao.listarUsuarios().onStart {
+            try {
+                RetrofitClient.usuarioApi.listar(null).forEach { remoto ->
+                    val local = usuarioDao.buscarUsuarioPorId(remoto.id).firstOrNull() ?: return@forEach
+                    val actualizado = local.copy(
+                        nombre = remoto.nombre,
+                        apellido = remoto.apellido,
+                        rut = remoto.rut,
+                        telefono = remoto.telefono,
+                        idEmpresa = empresaQueExisteEnRoom(remoto.empresaId),
+                        idRol = remoto.rolId
+                    )
+                    if (actualizado != local) {
+                        try { usuarioDao.actualizarUsuario(actualizado) } catch (_: Exception) { }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
     }
 
     suspend fun crearUsuario(usuario: UsuarioEntity): Long {
-        return usuarioDao.insertarUsuario(usuario)
+        val remoto = try {
+            RetrofitClient.usuarioApi.registrar(usuario.aRegistroRequest())
+        } catch (e: HttpException) {
+            return 0L
+        } catch (e: IOException) {
+            return usuarioDao.insertarUsuario(usuario)
+        }
+
+        val credencialOk = try {
+            RetrofitClient.authApi.crearCredencial(
+                CredencialRequest(remoto.id, usuario.correo.trim(), usuario.contrasena)
+            ).isSuccessful
+        } catch (_: Exception) {
+            false
+        }
+        if (!credencialOk) {
+            try { RetrofitClient.usuarioApi.eliminar(remoto.id) } catch (_: Exception) { }
+            return 0L
+        }
+        if (usuario.preguntaSeguridad.isNotBlank()) {
+            sincronizarContrasena(usuario.correo.trim(), usuario.contrasena, usuario.contrasena)
+        }
+
+        return usuarioDao.insertarUsuario(usuario.copy(idUsuario = remoto.id))
     }
 
     suspend fun actualizarUsuario(usuario: UsuarioEntity): Boolean {
-        return usuarioDao.actualizarUsuario(usuario) > 0
+        val original = usuarioDao.buscarUsuarioPorId(usuario.idUsuario).firstOrNull()
+        val localOk = usuarioDao.actualizarUsuario(usuario) > 0
+        if (localOk) {
+            enviarDatosUsuario(usuario)
+            if (original != null && original.contrasena != usuario.contrasena) {
+                sincronizarContrasena(original.correo, original.contrasena, usuario.contrasena)
+            }
+        }
+        return localOk
     }
+
+    private suspend fun enviarDatosUsuario(usuario: UsuarioEntity) {
+        try {
+            RetrofitClient.usuarioApi.actualizar(usuario.idUsuario, usuario.aActualizarRequest())
+        } catch (_: Exception) { }
+    }
+
+    private suspend fun sincronizarContrasena(correo: String, anterior: String, nueva: String) {
+        try {
+            RetrofitClient.authApi.configurar(CambiarContrasenaRequest(correo, anterior, nueva))
+        } catch (_: Exception) { }
+    }
+
+    private fun UsuarioEntity.aRegistroRequest() = RegistroRequest(
+        nombre = nombre,
+        apellido = apellido,
+        rut = rut ?: "",
+        telefono = telefono,
+        empresaId = idEmpresa,
+        rolId = idRol
+    )
+
+    private fun UsuarioEntity.aActualizarRequest() = ActualizarUsuarioRequest(
+        nombre = nombre,
+        apellido = apellido,
+        rut = rut ?: "",
+        telefono = telefono,
+        empresaId = idEmpresa,
+        rolId = idRol
+    )
 
     suspend fun existeCorreo(correo: String, idExcluir: Long = 0): Boolean {
         return usuarioDao.contarPorCorreo(correo.trim(), idExcluir) > 0
@@ -142,25 +259,23 @@ class ProtocoloRepository(
         return true
     }
 
-
-    // ---------- Empresas (ms-empresas + Room) ----------
-
     fun obtenerEmpresas(): Flow<List<EmpresaEntity>> {
-        return equipoDao.obtenerEmpresas().onStart {
-            try {
-                RetrofitClient.empresaApi.listar().forEach { remota ->
-                    val local = equipoDao.buscarEmpresaPorId(remota.id)
-                    if (local == null) {
-                        equipoDao.insertarEmpresa(
-                            EmpresaEntity(idEmpresa = remota.id, nombre = remota.nombre, direccion = remota.direccion)
-                        )
-                    } else if (local.nombre != remota.nombre || local.direccion != remota.direccion) {
-                        // El logo solo vive en el teléfono, se conserva
-                        equipoDao.actualizarEmpresa(local.copy(nombre = remota.nombre, direccion = remota.direccion))
-                    }
+        return equipoDao.obtenerEmpresas().onStart { sincronizarEmpresas() }
+    }
+
+    private suspend fun sincronizarEmpresas() {
+        try {
+            RetrofitClient.empresaApi.listar().forEach { remota ->
+                val local = equipoDao.buscarEmpresaPorId(remota.id)
+                if (local == null) {
+                    equipoDao.insertarEmpresa(
+                        EmpresaEntity(idEmpresa = remota.id, nombre = remota.nombre, direccion = remota.direccion)
+                    )
+                } else if (local.nombre != remota.nombre || local.direccion != remota.direccion) {
+                    equipoDao.actualizarEmpresa(local.copy(nombre = remota.nombre, direccion = remota.direccion))
                 }
-            } catch (_: Exception) { }
-        }
+            }
+        } catch (_: Exception) { }
     }
 
     suspend fun buscarEmpresa(idEmpresa: Long): EmpresaEntity? {
@@ -190,9 +305,6 @@ class ProtocoloRepository(
         return equipoDao.contarEmpresasPorNombre(nombre.trim(), idExcluir) > 0
     }
 
-
-    // ---------- Equipos (ms-equipos + Room) ----------
-
     fun obtenerTodosLosEquipos(): Flow<List<EquipoConDetalles>> {
         return equipoDao.obtenerTodos().onStart {
             try {
@@ -201,7 +313,6 @@ class ProtocoloRepository(
                     equipoDao.insertarEquipos(remotos)
                 }
             } catch (_: Exception) {
-                // Sin conexión: Room muestra lo que tiene
             }
         }
     }
@@ -271,9 +382,6 @@ class ProtocoloRepository(
             )
         } catch (_: Exception) { }
     }
-
-
-    // ---------- Protocolos (ms-protocolos + Room) ----------
 
     suspend fun insertarProtocolo(protocolo: ProtocoloEntity): Long {
         val bytesFoto = protocolo.foto

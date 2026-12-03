@@ -8,10 +8,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 
-// =====================================================================
-//  NUEVO (Pruebas unitarias) — RestablecerContrasenaViewModelTest.kt
-// =====================================================================
-
 class RestablecerContrasenaViewModelTest {
 
     private lateinit var viewModel: RestablecerContrasenaViewModel

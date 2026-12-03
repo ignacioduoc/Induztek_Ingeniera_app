@@ -313,7 +313,12 @@ class ProtocoloRepository(
     }
 
     suspend fun existeNombreEmpresa(nombre: String, idExcluir: Long = 0): Boolean {
-        return equipoDao.contarEmpresasPorNombre(nombre.trim(), idExcluir) > 0
+        if (equipoDao.contarEmpresasPorNombre(nombre.trim(), idExcluir) > 0) return true
+        return try {
+            RetrofitClient.empresaApi.listar().any { it.nombre.equals(nombre.trim(), ignoreCase = true) && it.id != idExcluir }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun obtenerTodosLosEquipos(): Flow<List<EquipoConDetalles>> {
@@ -381,7 +386,13 @@ class ProtocoloRepository(
     }
 
     suspend fun existeCodigoEquipo(codigo: String, idExcluir: Long = 0): Boolean {
-        return equipoDao.contarPorCodigo(codigo.trim(), idExcluir) > 0
+        if (equipoDao.contarPorCodigo(codigo.trim(), idExcluir) > 0) return true
+        if (idExcluir != 0L) return false
+        return try {
+            RetrofitClient.equipoApi.listarTodos().any { it.codigo.equals(codigo.trim(), ignoreCase = true) }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     suspend fun actualizarUbicacionEquipo(idEquipo: Long, direccion: String, latitud: Double, longitud: Double) {

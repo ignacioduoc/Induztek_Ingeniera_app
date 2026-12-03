@@ -2,7 +2,9 @@ package com.example.induztek_ingeniera_app.data.remote
 
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.Query
 
 
 interface AuthApi {
@@ -10,11 +12,9 @@ interface AuthApi {
     @POST("api/auth/login")
     suspend fun iniciarSesion(@Body datos: LoginRequest): LoginResponse
 
-    // 201 sin cuerpo -> Response<Unit>
     @POST("api/auth/credenciales")
     suspend fun crearCredencial(@Body datos: CredencialRequest): Response<Unit>
 
-    // 204 sin cuerpo
     @POST("api/auth/configurar")
     suspend fun configurar(@Body datos: CambiarContrasenaRequest): Response<Unit>
 
@@ -23,4 +23,7 @@ interface AuthApi {
 
     @POST("api/auth/restablecer")
     suspend fun restablecer(@Body datos: RestablecerRequest): Response<Unit>
+
+    @GET("api/auth/existe")
+    suspend fun existeCorreo(@Query("correo") correo: String): Boolean
 }

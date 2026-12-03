@@ -233,11 +233,22 @@ class ProtocoloRepository(
     )
 
     suspend fun existeCorreo(correo: String, idExcluir: Long = 0): Boolean {
-        return usuarioDao.contarPorCorreo(correo.trim(), idExcluir) > 0
+        if (usuarioDao.contarPorCorreo(correo.trim(), idExcluir) > 0) return true
+        if (idExcluir != 0L) return false
+        return try {
+            RetrofitClient.authApi.existeCorreo(correo.trim())
+        } catch (_: Exception) {
+            false
+        }
     }
 
     suspend fun existeRut(rut: String, idExcluir: Long = 0): Boolean {
-        return usuarioDao.contarPorRut(rut.trim(), idExcluir) > 0
+        if (usuarioDao.contarPorRut(rut.trim(), idExcluir) > 0) return true
+        return try {
+            RetrofitClient.usuarioApi.listar(rut.trim()).any { it.rut == rut.trim() && it.id != idExcluir }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     suspend fun obtenerPreguntaSeguridad(correo: String): String? {

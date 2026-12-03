@@ -219,12 +219,14 @@ class ProtocolosViewModel(private val repository: ProtocoloRepository) : ViewMod
                 foto = protocolo.foto
             )
             repository.insertarProtocolo(entity)
+            _recarga.value++
         }
     }
 
     fun formalizar(id: Long) {
         viewModelScope.launch {
             repository.formalizarProtocolo(id)
+            _recarga.value++
         }
     }
 

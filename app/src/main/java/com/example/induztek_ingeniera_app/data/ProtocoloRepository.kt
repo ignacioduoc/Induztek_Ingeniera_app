@@ -387,6 +387,7 @@ class ProtocoloRepository(
         sincronizarEmpresas()
         sincronizarUsuarios()
         sincronizarEquipos()
+        reenviarPendientes()
     }
 
     fun obtenerEquiposPorCliente(idCliente: Long): Flow<List<EquipoConDetalles>> {
@@ -485,27 +486,27 @@ class ProtocoloRepository(
         } catch (_: Exception) { }
     }
 
-    suspend fun insertarProtocolo(protocolo: ProtocoloEntity): Long {
-        val bytesFoto = protocolo.foto
-            ?.let { File(it).takeIf { f -> f.exists() }?.readBytes() }
-
-        val dto = ProtocoloApiDto(
-            idEquipo = protocolo.idEquipo,
-            idTecnico = protocolo.idTecnico,
-            fechaHora = protocolo.fechaHora,
-            tipoPrueba = protocolo.tipoPrueba,
-            atBt = protocolo.atBt,
-            atTierra = protocolo.atTierra,
-            btTierra = protocolo.btTierra,
-            indicePolarizacion = protocolo.indicePolarizacion,
-            resultado = protocolo.resultado,
-            observaciones = protocolo.observaciones,
-            estado = protocolo.estado,
+    private fun ProtocoloEntity.aDto(): ProtocoloApiDto {
+        val bytesFoto = foto?.let { File(it).takeIf { f -> f.exists() }?.readBytes() }
+        return ProtocoloApiDto(
+            idEquipo = idEquipo,
+            idTecnico = idTecnico,
+            fechaHora = fechaHora,
+            tipoPrueba = tipoPrueba,
+            atBt = atBt,
+            atTierra = atTierra,
+            btTierra = btTierra,
+            indicePolarizacion = indicePolarizacion,
+            resultado = resultado,
+            observaciones = observaciones,
+            estado = estado,
             foto = bytesFoto?.let { Base64.encodeToString(it, Base64.NO_WRAP) }
         )
+    }
 
+    suspend fun insertarProtocolo(protocolo: ProtocoloEntity): Long {
         return try {
-            val response = RetrofitClient.protocoloApi.crear(dto)
+            val response = RetrofitClient.protocoloApi.crear(protocolo.aDto())
             if (response.isSuccessful && response.body() != null) {
                 protocoloDao.insertarProtocolo(
                     response.body()!!.toEntity().copy(foto = protocolo.foto)
@@ -515,6 +516,19 @@ class ProtocoloRepository(
             }
         } catch (_: Exception) {
             protocoloDao.insertarProtocolo(protocolo.copy(sincronizado = false))
+        }
+    }
+
+    suspend fun reenviarPendientes() {
+        protocoloDao.buscarNoSincronizados().forEach { pendiente ->
+            try {
+                val response = RetrofitClient.protocoloApi.crear(pendiente.aDto())
+                val creado = response.body()
+                if (response.isSuccessful && creado != null) {
+                    protocoloDao.eliminarProtocolo(pendiente.idProtocolo)
+                    protocoloDao.insertarProtocolo(creado.toEntity().copy(foto = pendiente.foto))
+                }
+            } catch (_: Exception) { }
         }
     }
 

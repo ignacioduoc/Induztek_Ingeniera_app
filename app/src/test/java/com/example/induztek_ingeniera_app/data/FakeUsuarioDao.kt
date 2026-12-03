@@ -45,6 +45,8 @@ class FakeProtocoloDao : ProtocoloDao {
     override fun listarProtocolosDeEquipo(equipoId: Long): Flow<List<ProtocoloConDetalles>> = flowOf(emptyList())
     override fun buscarProtocoloPorId(id: Long): Flow<ProtocoloConDetalles?> = flowOf(null)
     override suspend fun formalizarProtocolo(id: Long): Int = 1
+    override suspend fun buscarNoSincronizados(): List<ProtocoloEntity> = emptyList()
+    override suspend fun eliminarProtocolo(id: Long): Int = 1
 }
 
 class FakeEquipoDao : EquipoDao {

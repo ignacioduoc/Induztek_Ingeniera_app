@@ -46,4 +46,10 @@ interface ProtocoloDao {
 
     @Query("UPDATE protocolos SET estado = 'FORMALIZADO' WHERE id_protocolo = :id")
     suspend fun formalizarProtocolo(id: Long): Int
+
+    @Query("SELECT * FROM protocolos WHERE sincronizado = 0")
+    suspend fun buscarNoSincronizados(): List<ProtocoloEntity>
+
+    @Query("DELETE FROM protocolos WHERE id_protocolo = :id")
+    suspend fun eliminarProtocolo(id: Long): Int
 }

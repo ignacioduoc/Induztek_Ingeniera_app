@@ -9,12 +9,10 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
-
 class LoginViewModelTest {
 
     private lateinit var viewModel: LoginViewModel
 
-    // @Before se ejecuta ANTES de CADA @Test
     @Before
     fun preparar() {
         val repositorio = ProtocoloRepository(FakeUsuarioDao(), FakeProtocoloDao(), FakeEquipoDao())
@@ -23,36 +21,30 @@ class LoginViewModelTest {
 
     @Test
     fun onIngresar_conCamposVacios_muestraErrores() {
-        // Ejecutar (el formulario parte vacío)
         viewModel.onIngresar()
 
-        // Verificar
         assertEquals("Ingresa tu correo", viewModel.uiState.value.errorCorreo)
         assertEquals("Ingresa tu contraseña", viewModel.uiState.value.errorContrasena)
     }
 
     @Test
     fun onIngresar_conContrasenaCorta_muestraError() {
-        // Preparar
         viewModel.onCorreoCambia("tecnico@gmail.com")
         viewModel.onContrasenaCambia("123")
 
-        // Ejecutar
         viewModel.onIngresar()
 
-        // Verificar
         assertEquals("Mínimo 6 caracteres", viewModel.uiState.value.errorContrasena)
     }
 
     @Test
-    fun escribirDespuesDeUnError_borraElMensajeDeError() {
-        // Preparar: provocamos el error
+    fun onIngresar_conCorreoSinPunto_muestraError() {
+        viewModel.onCorreoCambia("tecnico@gmail")
+        viewModel.onContrasenaCambia("123456")
+
         viewModel.onIngresar()
 
-        // Ejecutar: el usuario corrige el correo
-        viewModel.onCorreoCambia("t")
-
-        // Verificar: el error del correo desaparece
-        assertNull(viewModel.uiState.value.errorCorreo)
+        assertEquals("Ingresa un correo válido", viewModel.uiState.value.errorCorreo)
+        assertNull(viewModel.uiState.value.errorContrasena)
     }
 }
